@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Convex Lens Ray Tracing Simulation</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --object: #f59e0b;
+    --image-real: #10b981;
+    --image-virtual: #a855f7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  .container {
+    width: 100%;
+    max-width: 1050px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    gap: 10px;
+  }
+  h1 {
+    font-size: 1.3rem;
+    font-weight: 600;
+  }
+  .badge {
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: rgba(56, 189, 248, 0.15);
+    color: var(--accent);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+  }
+  .stage-wrapper {
+    position: relative;
+    width: 100%;
+    background: #090d16;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 14px;
+    touch-action: none;
+  }
+  svg#simSvg {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 300px;
+    max-height: 440px;
+    cursor: ew-resize;
+    user-select: none;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    background: rgba(15, 23, 42, 0.6);
+    border-radius: 8px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 14px;
+    height: 3px;
+    border-radius: 2px;
+  }
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  button {
+    background: #334155;
+    color: var(--text);
+    border: 1px solid #475569;
+    padding: 8px 13px;
+    border-radius: 6px;
+    font-size: 0.84rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #475569;
+  }
+  button.primary {
+    background: #0284c7;
+    border-color: #0ea5e9;
+    font-weight: 600;
+  }
+  button.primary:hover {
+    background: #0369a1;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .control-group {
+    background: rgba(15, 23, 42, 0.6);
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .control-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.84rem;
+    margin-bottom: 6px;
+    color: var(--muted);
+  }
+  .control-header span:last-child {
+    color: var(--text);
+    font-weight: 600;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .readouts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+  }
+  .readout-card {
+    background: rgba(15, 23, 42, 0.8);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .readout-label {
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .readout-value {
+    font-size: 1.02rem;
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Convex Lens Image Formation</h1>
+    <div class="badge" id="stateBadge">Real, Inverted, Diminished</div>
+  </header>
+
+  <div class="stage-wrapper" id="stageWrapper">
+    <svg id="simSvg" viewBox="0 0 1000 440" width="1000" height="440" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="lensGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.25"/>
+          <stop offset="50%" stop-color="#bae6fd" stop-opacity="0.5"/>
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.25"/>
+        </linearGradient>
+        <marker id="arrowObj" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+        </marker>
+        <marker id="arrowReal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
+        </marker>
+        <marker id="arrowVirt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#a855f7"/>
+        </marker>
+      </defs>
+
+      <!-- Grid -->
+      <g id="gridLayer" stroke="#334155" stroke-opacity="0.35" stroke-width="1"></g>
+
+      <!-- Principal Axis -->
+      <line x1="0" y1="220" x2="1000" y2="220" stroke="#64748b" stroke-width="1.5"/>
+
+      <!-- Convex Lens -->
+      <path d="M 500 50 Q 552 220 500 390 Q 448 220 500 50 Z" fill="url(#lensGrad)" stroke="#38bdf8" stroke-width="2.2"/>
+      <line x1="500" y1="38" x2="500" y2="402" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="5,5"/>
+
+      <!-- Focal Points -->
+      <g id="focalLayer" fill="#e2e8f0" font-family="sans-serif" font-size="13" font-weight="600" text-anchor="middle">
+        <circle id="pt2FLeft" cx="280" cy="220" r="4"/>
+        <text id="lbl2FLeft" x="280" y="242">2F</text>
+
+        <circle id="ptFLeft" cx="390" cy="220" r="4"/>
+        <text id="lblFLeft" x="390" y="242">F</text>
+
+        <circle id="ptFRight" cx="610" cy="220" r="4"/>
+        <text id="lblFRight" x="610" y="242">F'</text>
+
+        <circle id="pt2FRight" cx="720" cy="220" r="4"/>
+        <text id="lbl2FRight" x="720" y="242">2F'</text>
+      </g>
+
+      <!-- Rays Layer -->
+      <g id="raysLayer" stroke-width="2.2" fill="none">
+        <!-- Ray 1: Parallel then through F' -->
+        <line id="ray1In" x1="220" y1="155" x2="500" y2="155" stroke="#ef4444"/>
+        <line id="ray1Out" x1="500" y1="155" x2="1000" y2="450" stroke="#ef4444"/>
+        <line id="ray1Virt" x1="500" y1="155" x2="0" y2="0" stroke="#ef4444" stroke-dasharray="6,5" visibility="hidden"/>
+
+        <!-- Ray 2: Through center -->
+        <line id="ray2Full" x1="220" y1="155" x2="1000" y2="336" stroke="#3b82f6"/>
+        <line id="ray2Virt" x1="500" y1="220" x2="0" y2="0" stroke="#3b82f6" stroke-dasharray="6,5" visibility="hidden"/>
+
+        <!-- Ray 3: Through F then parallel -->
+        <line id="ray3In" x1="220" y1="155" x2="500" y2="263" stroke="#22c55e"/>
+        <line id="ray3Out" x1="500" y1="263" x2="1000" y2="263" stroke="#22c55e"/>
+        <line id="ray3Virt" x1="500" y1="263" x2="0" y2="263" stroke="#22c55e" stroke-dasharray="6,5" visibility="hidden"/>
+      </g>
+
+      <!-- Object Arrow -->
+      <g id="objectGroup">
+        <line id="objArrow" x1="220" y1="220" x2="220" y2="155" stroke="#f59e0b" stroke-width="4" marker-end="url(#arrowObj)"/>
+        <text id="objLabel" x="220" y="142" fill="#fbbf24" font-family="sans-serif" font-size="13" font-weight="700" text-anchor="middle">Object</text>
+      </g>
+
+      <!-- Image Arrow -->
+      <g id="imageGroup">
+        <line id="imgArrow" x1="681" y1="220" x2="681" y2="262" stroke="#10b981" stroke-width="4" marker-end="url(#arrowReal)"/>
+        <text id="imgLabel" x="681" y="280" fill="#34d399" font-family="sans-serif" font-size="13" font-weight="700" text-anchor="middle">Real Image</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><span class="swatch" style="background:#f59e0b; height:8px; width:8px; border-radius:50%;"></span>Object (Drag or use slider)</div>
+    <div class="legend-item"><span class="swatch" style="background:#10b981; height:8px; width:8px; border-radius:50%;"></span>Real Image</div>
+    <div class="legend-item"><span class="swatch" style="background:#a855f7; height:8px; width:8px; border-radius:50%;"></span>Virtual Image</div>
+    <div class="legend-item"><span class="swatch" style="background:#ef4444;"></span>Parallel Ray &rarr; F'</div>
+    <div class="legend-item"><span class="swatch" style="background:#3b82f6;"></span>Center Ray</div>
+    <div class="legend-item"><span class="swatch" style="background:#22c55e;"></span>Focal Ray &rarr; Parallel</div>
+  </div>
+
+  <div class="buttons">
+    <button class="primary" id="playPauseBtn" type="button">Pause Animation</button>
+    <button id="resetBtn" type="button">Reset</button>
+    <button type="button" data-preset="beyond2f">Beyond 2F</button>
+    <button type="button" data-preset="at2f">At 2F</button>
+    <button type="button" data-preset="between">Between F &amp; 2F</button>
+    <button type="button" data-preset="atf">At F</button>
+    <button type="button" data-preset="insidef">Inside F</button>
+  </div>
+
+  <div class="controls">
+    <div class="control-group">
+      <div class="control-header">
+        <span>Object Distance (s&#8338;)</span>
+        <span id="soLabel">280 px</span>
+      </div>
+      <input type="range" id="soSlider" min="25" max="440" step="1" value="280">
+    </div>
+    <div class="control-group">
+      <div class="control-header">
+        <span>Focal Length (f)</span>
+        <span id="fLabel">110 px</span>
+      </div>
+      <input type="range" id="fSlider" min="70" max="160" step="1" value="110">
+    </div>
+    <div class="control-group">
+      <div class="control-header">
+        <span>Object Height (h&#8338;)</span>
+        <span id="hoLabel">65 px</span>
+      </div>
+      <input type="range" id="hoSlider" min="30" max="100" step="1" value="65">
+    </div>
+    <div class="control-group">
+      <div class="control-header">
+        <span>Animation Speed</span>
+        <span id="speedLabel">1.0x</span>
+      </div>
+      <input type="range" id="speedSlider" min="0.2" max="2.5" step="0.1" value="1.0">
+    </div>
+  </div>
+
+  <div class="readouts">
+    <div class="readout-card">
+      <div class="readout-label">Image Distance (s&#7522;)</div>
+      <div class="readout-value" id="siReadout">+181.2 px</div>
+    </div>
+    <div class="readout-card">
+      <div class="readout-label">Magnification (m)</div>
+      <div class="readout-value" id="magReadout">-0.65x</div>
+    </div>
+    <div class="readout-card">
+      <div class="readout-label">Image Type</div>
+      <div class="readout-value" id="typeReadout">Real</div>
+    </div>
+    <div class="readout-card">
+      <div class="readout-label">Orientation</div>
+      <div class="readout-value" id="orientReadout">Inverted</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var svg = document.getElementById('simSvg');
+  var gridLayer = document.getElementById('gridLayer');
+
+  // Populate static SVG grid lines
+  var gridHtml = '';
+  for (var x = 0; x <= 1000; x += 50) {
+    gridHtml += '<line x1="' + x + '" y1="0" x2="' + x + '" y2="440"/>';
+  }
+  for (var y = 0; y <= 440; y += 50) {
+    gridHtml += '<line x1="0" y1="' + y + '" x2="1000" y2="' + y + '"/>';
+  }
+  gridLayer.innerHTML = gridHtml;
+
+  var soSlider = document.getElementById('soSlider');
+  var fSlider = document.getElementById('fSlider');
+  var hoSlider = document.getElementById('hoSlider');
+  var speedSlider = document.getElementById('speedSlider');
+
+  var soLabel = document.getElementById('soLabel');
+  var fLabel = document.getElementById('fLabel');
+  var hoLabel = document.getElementById('hoLabel');
+  var speedLabel = document.getElementById('speedLabel');
+
+  var siReadout = document.getElementById('siReadout');
+  var magReadout = document.getElementById('magReadout');
+  var typeReadout = document.getElementById('typeReadout');
+  var orientReadout = document.getElementById('orientReadout');
+  var stateBadge = document.getElementById('stateBadge');
+
+  var playPauseBtn = document.getElementById('playPauseBtn');
+  var resetBtn = document.getElementById('resetBtn');
+
+  var state = {
+    so: 280,
+    f: 110,
+    ho: 65,
+    playing: true,
+    direction: -1,
+    speed: 1.0,
+    dragging: false
+  };
+
+  var centerX = 500;
+  var centerY = 220;
+
+  function setLine(id, x1, y1, x2, y2) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.setAttribute('x1', x1.toFixed(1));
+    el.setAttribute('y1', y1.toFixed(1));
+    el.setAttribute('x2', x2.toFixed(1));
+    el.setAttribute('y2', y2.toFixed(1));
+  }
+
+  function renderScene() {
+    // Update Focal Points
+    var x2FL = centerX - 2 * state.f;
+    var xFL = centerX - state.f;
+    var xFR = centerX + state.f;
+    var x2FR = centerX + 2 * state.f;
+
+    document.getElementById('pt2FLeft').setAttribute('cx', x2FL);
+    document.getElementById('lbl2FLeft').setAttribute('x', x2FL);
+    document.getElementById('ptFLeft').setAttribute('cx', xFL);
+    document.getElementById('lblFLeft').setAttribute('x', xFL);
+    document.getElementById('ptFRight').setAttribute('cx', xFR);
+    document.getElementById('lblFRight').setAttribute('x', xFR);
+    document.getElementById('pt2FRight').setAttribute('cx', x2FR);
+    document.getElementById('lbl2FRight').setAttribute('x', x2FR);
+
+    var objX = centerX - state.so;
+    var objTopY = centerY - state.ho;
+
+    // Update Object Arrow
+    setLine('objArrow', objX, centerY, objX, objTopY);
+    var objLabel = document.getElementById('objLabel');
+    objLabel.setAttribute('x', objX.toFixed(1));
+    objLabel.setAttribute('y', (objTopY - 12).toFixed(1));
+
+    // Ray 1: Parallel to axis -> through F'
+    setLine('ray1In', objX, objTopY, centerX, objTopY);
+    var slope1 = state.ho / state.f;
+    var ray1EndY = objTopY + slope1 * (1000 - centerX);
+    setLine('ray1Out', centerX, objTopY, 1000, ray1EndY);
+
+    // Ray 2: Optical center
+    var slope2 = state.ho / state.so;
+    var ray2EndY = centerY + slope2 * (1000 - centerX);
+    setLine('ray2Full', objX, objTopY, 1000, ray2EndY);
+
+    // Ray 3: Through left F -> parallel
+    var ray3In = document.getElementById('ray3In');
+    var ray3Out = document.getElementById('ray3Out');
+    var ray3Virt = document.getElementById('ray3Virt');
+
+    if (Math.abs(state.so - state.f) > 1.5) {
+      var slope3 = (centerY - objTopY) / (xFL - objX);
+      var lensHitY = objTopY + slope3 * (centerX - objX);
+      if (Math.abs(lensHitY - centerY) < 230) {
+        ray3In.setAttribute('visibility', 'visible');
+        ray3Out.setAttribute('visibility', 'visible');
+        setLine('ray3In', objX, objTopY, centerX, lensHitY);
+        setLine('ray3Out', centerX, lensHitY, 1000, lensHitY);
+        if (state.so < state.f) {
+          ray3Virt.setAttribute('visibility', 'visible');
+          setLine('ray3Virt', centerX, lensHitY, 0, lensHitY);
+        } else {
+          ray3Virt.setAttribute('visibility', 'hidden');
+        }
+      } else {
+        ray3In.setAttribute('visibility', 'hidden');
+        ray3Out.setAttribute('visibility', 'hidden');
+        ray3Virt.setAttribute('visibility', 'hidden');
+      }
+    } else {
+      ray3In.setAttribute('visibility', 'hidden');
+      ray3Out.setAttribute('visibility', 'hidden');
+      ray3Virt.setAttribute('visibility', 'hidden');
+    }
+
+    var diff = state.so - state.f;
+    var isAtFocus = Math.abs(diff) < 1.5;
+    var imgGroup = document.getElementById('imageGroup');
+    var imgArrow = document.getElementById('imgArrow');
+    var imgLabel = document.getElementById('imgLabel');
+    var ray1Virt = document.getElementById('ray1Virt');
+    var ray2Virt = document.getElementById('ray2Virt');
+
+    if (isAtFocus) {
+      imgGroup.setAttribute('visibility', 'hidden');
+      ray1Virt.setAttribute('visibility', 'hidden');
+      ray2Virt.setAttribute('visibility', 'hidden');
+
+      siReadout.textContent = '∞ (Parallel Rays)';
+      magReadout.textContent = '∞';
+      typeReadout.textContent = 'No Image';
+      orientReadout.textContent = '—';
+      stateBadge.textContent = 'At Focal Point (Rays Parallel)';
+      stateBadge.style.color = '#fbbf24';
+      stateBadge.style.borderColor = 'rgba(251, 191, 36, 0.4)';
+      stateBadge.style.background = 'rgba(251, 191, 36, 0.15)';
+    } else {
+      var si = (state.f * state.so) / (state.so - state.f);
+      var m = -si / state.so;
+      var hi = m * state.ho;
+      var imgX = centerX + si;
+      var imgTopY = centerY - hi;
+
+      imgGroup.setAttribute('visibility', 'visible');
+      setLine('imgArrow', imgX, centerY, imgX, imgTopY);
+      imgLabel.setAttribute('x', imgX.toFixed(1));
+
+      if (si > 0) {
+        ray1Virt.setAttribute('visibility', 'hidden');
+        ray2Virt.setAttribute('visibility', 'hidden');
+
+        imgArrow.setAttribute('stroke', '#10b981');
+        imgArrow.setAttribute('marker-end', 'url(#arrowReal)');
+        imgArrow.removeAttribute('stroke-dasharray');
+        imgLabel.setAttribute('fill', '#34d399');
+        imgLabel.setAttribute('y', (imgTopY + 20).toFixed(1));
+        imgLabel.textContent = 'Real Image';
+
+        typeReadout.textContent = 'Real';
+        orientReadout.textContent = 'Inverted';
+
+        var sizeDesc = 'Magnified';
+        if (Math.abs(Math.abs(m) - 1) < 0.04) sizeDesc = 'Same Size';
+        else if (Math.abs(m) < 1) sizeDesc = 'Diminished';
+
+        stateBadge.textContent = 'Real, Inverted, ' + sizeDesc;
+        stateBadge.style.color = '#34d399';
+        stateBadge.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+        stateBadge.style.background = 'rgba(16, 185, 129, 0.15)';
+      } else {
+        ray1Virt.setAttribute('visibility', 'visible');
+        ray2Virt.setAttribute('visibility', 'visible');
+        setLine('ray1Virt', centerX, objTopY, imgX, imgTopY);
+        setLine('ray2Virt', centerX, centerY, imgX, imgTopY);
+
+        imgArrow.setAttribute('stroke', '#a855f7');
+        imgArrow.setAttribute('marker-end', 'url(#arrowVirt)');
+        imgArrow.setAttribute('stroke-dasharray', '6,4');
+        imgLabel.setAttribute('fill', '#c084fc');
+        imgLabel.setAttribute('y', (imgTopY - 12).toFixed(1));
+        imgLabel.textContent = 'Virtual Image';
+
+        typeReadout.textContent = 'Virtual';
+        orientReadout.textContent = 'Upright';
+
+        stateBadge.textContent = 'Virtual, Upright, Magnified';
+        stateBadge.style.color = '#c084fc';
+        stateBadge.style.borderColor = 'rgba(168, 85, 247, 0.4)';
+        stateBadge.style.background = 'rgba(168, 85, 247, 0.15)';
+      }
+
+      siReadout.textContent = (si > 0 ? '+' : '') + si.toFixed(1) + ' px';
+      magReadout.textContent = (m > 0 ? '+' : '') + m.toFixed(2) + 'x';
+    }
+  }
+
+  function updateUI() {
+    soSlider.value = Math.round(state.so);
+    soLabel.textContent = Math.round(state.so) + ' px';
+    fLabel.textContent = state.f + ' px';
+    hoLabel.textContent = state.ho + ' px';
+    speedLabel.textContent = state.speed.toFixed(1) + 'x';
+  }
+
+  var lastTime = Date.now();
+  function tick() {
+    var now = Date.now();
+    var dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    if (state.playing && !state.dragging) {
+      state.so += state.direction * 45 * state.speed * dt;
+      if (state.so <= 30) {
+        state.so = 30;
+        state.direction = 1;
+      } else if (state.so >= 430) {
+        state.so = 430;
+        state.direction = -1;
+      }
+      updateUI();
+    }
+
+    renderScene();
+  }
+
+  // Use setInterval + requestAnimationFrame fallback so it runs reliably in all file viewers
+  setInterval(tick, 20);
+
+  soSlider.addEventListener('input', function(e) {
+    state.so = parseFloat(e.target.value);
+    updateUI();
+    renderScene();
+  });
+  fSlider.addEventListener('input', function(e) {
+    state.f = parseFloat(e.target.value);
+    updateUI();
+    renderScene();
+  });
+  hoSlider.addEventListener('input', function(e) {
+    state.ho = parseFloat(e.target.value);
+    updateUI();
+    renderScene();
+  });
+  speedSlider.addEventListener('input', function(e) {
+    state.speed = parseFloat(e.target.value);
+    updateUI();
+  });
+
+  playPauseBtn.addEventListener('click', function() {
+    state.playing = !state.playing;
+    playPauseBtn.textContent = state.playing ? 'Pause Animation' : 'Play Animation';
+  });
+
+  resetBtn.addEventListener('click', function() {
+    state.so = 280;
+    state.f = 110;
+    state.ho = 65;
+    state.direction = -1;
+    fSlider.value = 110;
+    hoSlider.value = 65;
+    updateUI();
+    renderScene();
+  });
+
+  var presetBtns = document.querySelectorAll('button[data-preset]');
+  for (var i = 0; i < presetBtns.length; i++) {
+    presetBtns[i].addEventListener('click', function() {
+      state.playing = false;
+      playPauseBtn.textContent = 'Play Animation';
+      var preset = this.getAttribute('data-preset');
+      if (preset === 'beyond2f') state.so = Math.min(440, state.f * 2.6);
+      if (preset === 'at2f') state.so = Math.min(440, state.f * 2.0);
+      if (preset === 'between') state.so = state.f * 1.4;
+      if (preset === 'atf') state.so = state.f;
+      if (preset === 'insidef') state.so = Math.max(25, state.f * 0.6);
+      updateUI();
+      renderScene();
+    });
+  }
+
+  function updateDrag(clientX) {
+    var rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    var scaleX = 1000 / rect.width;
+    var mouseX = (clientX - rect.left) * scaleX;
+    state.so = Math.max(25, Math.min(440, centerX - mouseX));
+    updateUI();
+    renderScene();
+  }
+
+  svg.addEventListener('mousedown', function(e) {
+    state.dragging = true;
+    updateDrag(e.clientX);
+  });
+  window.addEventListener('mousemove', function(e) {
+    if (state.dragging) updateDrag(e.clientX);
+  });
+  window.addEventListener('mouseup', function() {
+    state.dragging = false;
+  });
+
+  svg.addEventListener('touchstart', function(e) {
+    state.dragging = true;
+    if (e.touches && e.touches[0]) updateDrag(e.touches[0].clientX);
+  });
+  window.addEventListener('touchmove', function(e) {
+    if (state.dragging && e.touches && e.touches[0]) updateDrag(e.touches[0].clientX);
+  });
+  window.addEventListener('touchend', function() {
+    state.dragging = false;
+  });
+
+  updateUI();
+  renderScene();
+})();
+</script>
+</body>
+</html>
