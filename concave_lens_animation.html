@@ -218,17 +218,17 @@
       <line x1="20" y1="220" x2="880" y2="220" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6,4"/>
       <text x="872" y="212" font-size="11" fill="#64748b" text-anchor="end" font-family="sans-serif">Optical Axis</text>
 
-      <!-- Diverging (Biconcave) Lens at x = 450 -->
+      <!-- Thin Negative (Diverging) Lens Profile + Inward V-Notches at x = 450 -->
       <g id="lens-group">
-        <!-- Biconcave glass silhouette -->
-        <path d="M 434 55 Q 446 220 434 385 L 466 385 Q 454 220 466 55 Z"
+        <!-- Biconcave glass lens silhouette -->
+        <path d="M 434 56 Q 446 220 434 384 L 466 384 Q 454 220 466 56 Z"
               fill="#e0f2fe" fill-opacity="0.7" stroke="#0284c7" stroke-width="2"/>
         <!-- Principal plane dashed line -->
-        <line x1="450" y1="45" x2="450" y2="395" stroke="#0284c7" stroke-width="1.2" stroke-dasharray="4,4"/>
-        <!-- Diverging lens top/bottom V-notches -->
-        <polyline points="442,63 450,53 458,63" fill="none" stroke="#0284c7" stroke-width="2"/>
-        <polyline points="442,377 450,387 458,377" fill="none" stroke="#0284c7" stroke-width="2"/>
-        <text x="450" y="34" font-size="12" font-weight="600" fill="#0369a1" text-anchor="middle" font-family="sans-serif">Thin Negative Lens</text>
+        <line x1="450" y1="44" x2="450" y2="396" stroke="#0284c7" stroke-width="1.4" stroke-dasharray="4,4"/>
+        <!-- Standard diverging lens inward-pointing V-chevrons at top and bottom -->
+        <polyline points="438,44 450,58 462,44" fill="none" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="438,396 450,382 462,396" fill="none" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="450" y="30" font-size="12" font-weight="600" fill="#0369a1" text-anchor="middle" font-family="sans-serif">Thin Negative Lens</text>
       </g>
 
       <!-- Focal points -->
@@ -246,7 +246,7 @@
       <!-- Ray layers -->
       <g id="rays-layer">
         <!-- Ray 1: Parallel to axis -> diverges as if from F -->
-        <line id="r1-in" x1="200" y1="130" x2="450" y2="130" stroke="#dc2626" stroke-width="2.2" marker-mid="url(#ray-r1)"/>
+        <line id="r1-in" x1="200" y1="130" x2="450" y2="130" stroke="#dc2626" stroke-width="2.2"/>
         <line id="r1-in-mid" x1="200" y1="130" x2="325" y2="130" stroke="#dc2626" stroke-width="2.2" marker-end="url(#ray-r1)"/>
         <line id="r1-out" x1="450" y1="130" x2="880" y2="50" stroke="#dc2626" stroke-width="2.2"/>
         <line id="r1-out-mid" x1="450" y1="130" x2="620" y2="90" stroke="#dc2626" stroke-width="2.2" marker-end="url(#ray-r1)"/>
@@ -308,8 +308,8 @@
     </div>
 
     <div class="btn-group">
-      <button id="play-btn" class="primary">Play Sweep</button>
-      <button id="reset-btn">Reset</button>
+      <button type="button" id="play-btn" class="primary">Play Sweep</button>
+      <button type="button" id="reset-btn">Reset</button>
     </div>
   </div>
 
@@ -357,12 +357,10 @@
   const svg = document.getElementById('optics-svg');
   const gridLayer = document.getElementById('grid-layer');
 
-  // Constants for SVG coordinate mapping (1 cm = 10 px)
   const LENS_X = 450;
   const AXIS_Y = 220;
   const PX_PER_CM = 10;
 
-  // Build subtle background grid
   for (let x = 30; x <= 870; x += 20) {
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     line.setAttribute('x1', x);
@@ -380,7 +378,6 @@
     gridLayer.appendChild(line);
   }
 
-  // Controls & Elements
   const soSlider = document.getElementById('so-slider');
   const fSlider = document.getElementById('f-slider');
   const hoSlider = document.getElementById('ho-slider');
@@ -408,7 +405,6 @@
   const imgArrow = document.getElementById('img-arrow');
   const imgLabel = document.getElementById('img-label');
 
-  // Ray lines
   const r1In = document.getElementById('r1-in');
   const r1InMid = document.getElementById('r1-in-mid');
   const r1Out = document.getElementById('r1-out');
@@ -428,8 +424,9 @@
   const r3OutMid = document.getElementById('r3-out-mid');
 
   let isPlaying = false;
+  let currentSo = 25.0;
   let sweepDir = -1;
-  let animFrame = null;
+  let sweepTimer = null;
   let isDragging = false;
 
   function setLine(el, x1, y1, x2, y2) {
@@ -440,16 +437,14 @@
   }
 
   function update() {
-    const so = parseFloat(soSlider.value); // positive cm in front of lens
-    const f = parseFloat(fSlider.value);   // negative cm
-    const ho = parseFloat(hoSlider.value); // positive cm
+    const so = currentSo;
+    const f = parseFloat(fSlider.value);
+    const ho = parseFloat(hoSlider.value);
 
-    // Thin lens equation: 1/si = 1/f - 1/so
-    const si = (f * so) / (so - f); // negative cm (virtual, left of lens)
-    const m = -si / so;             // positive (upright, 0 < m < 1)
-    const hi = m * ho;              // positive cm
+    const si = (f * so) / (so - f);
+    const m = -si / so;
+    const hi = m * ho;
 
-    // Update text readouts
     soVal.textContent = so.toFixed(1) + ' cm';
     fVal.textContent = f.toFixed(1) + ' cm';
     hoVal.textContent = ho.toFixed(1) + ' cm';
@@ -458,7 +453,6 @@
     mOut.textContent = '+' + m.toFixed(2) + '×';
     hiOut.textContent = '+' + hi.toFixed(2) + ' cm';
 
-    // Pixel coordinates
     const absF = Math.abs(f);
     const f1X = LENS_X - absF * PX_PER_CM;
     const f2X = LENS_X + absF * PX_PER_CM;
@@ -471,50 +465,43 @@
     const objX = LENS_X - so * PX_PER_CM;
     const objTopY = AXIS_Y - ho * PX_PER_CM;
 
-    const imgX = LENS_X + si * PX_PER_CM; // si is negative, so left of lens
+    const imgX = LENS_X + si * PX_PER_CM;
     const imgTopY = AXIS_Y - hi * PX_PER_CM;
 
-    // Position Object
     setLine(objArrow, objX, AXIS_Y, objX, objTopY);
     setLine(objHit, objX, AXIS_Y + 10, objX, objTopY - 12);
     objLabel.setAttribute('x', objX);
     objLabel.setAttribute('y', objTopY - 10);
 
-    // Position Virtual Image
     setLine(imgArrow, imgX, AXIS_Y, imgX, imgTopY);
     imgLabel.setAttribute('x', imgX);
     imgLabel.setAttribute('y', imgTopY - 10);
 
-    // --- RAY 1: Parallel to optical axis -> diverges as if from F1 ---
+    // Ray 1: Parallel to optical axis -> diverges as if from F
     const yHit1 = objTopY;
     setLine(r1In, objX, objTopY, LENS_X, yHit1);
     setLine(r1InMid, objX, objTopY, (objX + LENS_X) / 2, yHit1);
 
-    // Slope from (f1X, AXIS_Y) to (LENS_X, yHit1)
     const slope1 = (yHit1 - AXIS_Y) / (LENS_X - f1X);
     const xRightEdge = 890;
     const yRight1 = yHit1 + slope1 * (xRightEdge - LENS_X);
     setLine(r1Out, LENS_X, yHit1, xRightEdge, yRight1);
     const xMid1 = LENS_X + 160;
     setLine(r1OutMid, LENS_X, yHit1, xMid1, yHit1 + slope1 * 160);
-    // Virtual extension back to F1
     setLine(r1Virt, f1X, AXIS_Y, LENS_X, yHit1);
 
-    // --- RAY 2: Aimed at F2 -> emerges parallel to optical axis ---
-    // Line from (objX, objTopY) toward (f2X, AXIS_Y) hits lens at LENS_X
+    // Ray 2: Aimed at F' -> emerges parallel to optical axis
     const slope2 = (AXIS_Y - objTopY) / (f2X - objX);
     const yHit2 = objTopY + slope2 * (LENS_X - objX);
     setLine(r2In, objX, objTopY, LENS_X, yHit2);
     setLine(r2InMid, objX, objTopY, (objX + LENS_X) / 2, (objTopY + yHit2) / 2);
     setLine(r2Guide, LENS_X, yHit2, f2X, AXIS_Y);
 
-    // Emerges parallel at height yHit2
     setLine(r2Out, LENS_X, yHit2, xRightEdge, yHit2);
     setLine(r2OutMid, LENS_X, yHit2, LENS_X + 160, yHit2);
-    // Virtual extension backward to image tip
     setLine(r2Virt, imgX, yHit2, LENS_X, yHit2);
 
-    // --- RAY 3: Chief ray through optical center (LENS_X, AXIS_Y) ---
+    // Ray 3: Chief ray through optical center O
     const slope3 = (AXIS_Y - objTopY) / (LENS_X - objX);
     const yRight3 = AXIS_Y + slope3 * (xRightEdge - LENS_X);
     setLine(r3In, objX, objTopY, LENS_X, AXIS_Y);
@@ -523,39 +510,48 @@
     setLine(r3OutMid, LENS_X, AXIS_Y, LENS_X + 160, AXIS_Y + slope3 * 160);
   }
 
-  // Animation Sweep
-  function stepSweep() {
-    if (!isPlaying) return;
-    let val = parseFloat(soSlider.value);
+  function stopSweep() {
+    isPlaying = false;
+    playBtn.textContent = 'Play Sweep';
+    if (sweepTimer !== null) {
+      clearInterval(sweepTimer);
+      sweepTimer = null;
+    }
+  }
+
+  function startSweep() {
+    stopSweep();
+    isPlaying = true;
+    playBtn.textContent = 'Pause';
     const min = parseFloat(soSlider.min);
     const max = parseFloat(soSlider.max);
-    val += sweepDir * 0.15;
-    if (val <= min) {
-      val = min;
-      sweepDir = 1;
-    } else if (val >= max) {
-      val = max;
-      sweepDir = -1;
-    }
-    soSlider.value = val.toFixed(2);
-    update();
-    animFrame = requestAnimationFrame(stepSweep);
+
+    sweepTimer = setInterval(() => {
+      currentSo += sweepDir * 0.2;
+      if (currentSo <= min) {
+        currentSo = min;
+        sweepDir = 1;
+      } else if (currentSo >= max) {
+        currentSo = max;
+        sweepDir = -1;
+      }
+      soSlider.value = currentSo.toFixed(1);
+      update();
+    }, 25);
   }
 
   playBtn.addEventListener('click', () => {
-    isPlaying = !isPlaying;
-    playBtn.textContent = isPlaying ? 'Pause' : 'Play Sweep';
     if (isPlaying) {
-      animFrame = requestAnimationFrame(stepSweep);
-    } else if (animFrame) {
-      cancelAnimationFrame(animFrame);
+      stopSweep();
+    } else {
+      startSweep();
     }
   });
 
   resetBtn.addEventListener('click', () => {
-    isPlaying = false;
-    playBtn.textContent = 'Play Sweep';
-    if (animFrame) cancelAnimationFrame(animFrame);
+    stopSweep();
+    currentSo = 25.0;
+    sweepDir = -1;
     soSlider.value = 25;
     fSlider.value = -15;
     hoSlider.value = 9;
@@ -563,16 +559,13 @@
   });
 
   soSlider.addEventListener('input', () => {
-    if (isPlaying) {
-      isPlaying = false;
-      playBtn.textContent = 'Play Sweep';
-    }
+    stopSweep();
+    currentSo = parseFloat(soSlider.value);
     update();
   });
   fSlider.addEventListener('input', update);
   hoSlider.addEventListener('input', update);
 
-  // Drag object directly on SVG
   function clientToSvgX(clientX) {
     const pt = svg.createSVGPoint();
     pt.x = clientX;
@@ -584,10 +577,7 @@
 
   objectGroup.addEventListener('pointerdown', (e) => {
     isDragging = true;
-    if (isPlaying) {
-      isPlaying = false;
-      playBtn.textContent = 'Play Sweep';
-    }
+    stopSweep();
     objectGroup.setPointerCapture(e.pointerId);
   });
 
@@ -598,7 +588,8 @@
     const min = parseFloat(soSlider.min);
     const max = parseFloat(soSlider.max);
     newSo = Math.max(min, Math.min(max, newSo));
-    soSlider.value = (Math.round(newSo * 2) / 2).toFixed(1);
+    currentSo = Math.round(newSo * 2) / 2;
+    soSlider.value = currentSo.toFixed(1);
     update();
   });
 
@@ -606,7 +597,6 @@
     isDragging = false;
   });
 
-  // Initial draw
   update();
 })();
 </script>
