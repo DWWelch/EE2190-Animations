@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thin Negative (Diverging) Lens Ray Tracing</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: #f8fafc;
+    color: #0f172a;
+    padding: 16px;
+    display: flex;
+    justify-content: center;
+  }
+  .container {
+    width: 100%;
+    max-width: 920px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    overflow: hidden;
+  }
+  .header {
+    background: #1e293b;
+    color: #f8fafc;
+    padding: 14px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .header h1 {
+    font-size: 1.15rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .header .badge {
+    font-size: 0.8rem;
+    background: #334155;
+    color: #cbd5e1;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .svg-wrapper {
+    width: 100%;
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    position: relative;
+  }
+  svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    user-select: none;
+  }
+  .controls {
+    padding: 16px 20px;
+    background: #f8fafc;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    align-items: center;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .control-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #334155;
+  }
+  .control-label span.val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: #0284c7;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: #0284c7;
+    cursor: pointer;
+  }
+  .btn-group {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  button {
+    padding: 8px 14px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #1e293b;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+  }
+  button.primary {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+  }
+  button.primary:hover {
+    background: #0369a1;
+  }
+  .readouts {
+    padding: 14px 20px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    background: #ffffff;
+  }
+  .readout-card {
+    background: #f1f5f9;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border-left: 3px solid #0284c7;
+  }
+  .readout-card.virtual {
+    border-left-color: #10b981;
+  }
+  .readout-title {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+    margin-bottom: 4px;
+    font-weight: 600;
+  }
+  .readout-value {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: #0f172a;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .legend {
+    padding: 10px 20px 14px;
+    font-size: 0.8rem;
+    color: #475569;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    border-top: 1px solid #f1f5f9;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 18px;
+    height: 3px;
+    border-radius: 2px;
+  }
+  .swatch.dashed {
+    background: repeating-linear-gradient(
+      to right,
+      currentColor 0,
+      currentColor 4px,
+      transparent 4px,
+      transparent 7px
+    );
+    height: 2px;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1>Thin Negative (Diverging) Lens Ray Tracing</h1>
+    <span class="badge">1/f = 1/s&#8338; + 1/s&#7522; &nbsp;|&nbsp; f &lt; 0</span>
+  </div>
+
+  <div class="svg-wrapper">
+    <svg id="optics-svg" viewBox="0 0 900 420" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrow-obj" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563eb"/>
+        </marker>
+        <marker id="arrow-img" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#059669"/>
+        </marker>
+        <marker id="ray-r1" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dc2626"/>
+        </marker>
+        <marker id="ray-r2" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d97706"/>
+        </marker>
+        <marker id="ray-r3" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#7c3aed"/>
+        </marker>
+      </defs>
+
+      <!-- Background grid -->
+      <g id="grid-layer" stroke="#f1f5f9" stroke-width="1"></g>
+
+      <!-- Optical axis -->
+      <line x1="20" y1="220" x2="880" y2="220" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6,4"/>
+      <text x="872" y="212" font-size="11" fill="#64748b" text-anchor="end" font-family="sans-serif">Optical Axis</text>
+
+      <!-- Thin Negative (Diverging) Lens Profile + Inward V-Notches at x = 450 -->
+      <g id="lens-group">
+        <!-- Biconcave glass lens silhouette -->
+        <path d="M 434 56 Q 446 220 434 384 L 466 384 Q 454 220 466 56 Z"
+              fill="#e0f2fe" fill-opacity="0.7" stroke="#0284c7" stroke-width="2"/>
+        <!-- Principal plane dashed line -->
+        <line x1="450" y1="44" x2="450" y2="396" stroke="#0284c7" stroke-width="1.4" stroke-dasharray="4,4"/>
+        <!-- Standard diverging lens inward-pointing V-chevrons at top and bottom -->
+        <polyline points="438,44 450,58 462,44" fill="none" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="438,396 450,382 462,396" fill="none" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="450" y="30" font-size="12" font-weight="600" fill="#0369a1" text-anchor="middle" font-family="sans-serif">Thin Negative Lens</text>
+      </g>
+
+      <!-- Focal points -->
+      <g id="focal-points">
+        <circle id="f1-dot" cx="300" cy="220" r="4.5" fill="#0f172a"/>
+        <text id="f1-label" x="300" y="240" font-size="13" font-weight="700" fill="#0f172a" text-anchor="middle" font-family="sans-serif">F</text>
+
+        <circle id="f2-dot" cx="600" cy="220" r="4.5" fill="#0f172a"/>
+        <text id="f2-label" x="600" y="240" font-size="13" font-weight="700" fill="#0f172a" text-anchor="middle" font-family="sans-serif">F'</text>
+
+        <circle cx="450" cy="220" r="3.5" fill="#0284c7"/>
+        <text x="441" y="236" font-size="12" font-weight="600" fill="#0369a1" text-anchor="end" font-family="sans-serif">O</text>
+      </g>
+
+      <!-- Ray layers -->
+      <g id="rays-layer">
+        <!-- Ray 1: Parallel to axis -> diverges as if from F -->
+        <line id="r1-in" x1="200" y1="130" x2="450" y2="130" stroke="#dc2626" stroke-width="2.2"/>
+        <line id="r1-in-mid" x1="200" y1="130" x2="325" y2="130" stroke="#dc2626" stroke-width="2.2" marker-end="url(#ray-r1)"/>
+        <line id="r1-out" x1="450" y1="130" x2="880" y2="50" stroke="#dc2626" stroke-width="2.2"/>
+        <line id="r1-out-mid" x1="450" y1="130" x2="620" y2="90" stroke="#dc2626" stroke-width="2.2" marker-end="url(#ray-r1)"/>
+        <line id="r1-virt" x1="300" y1="220" x2="450" y2="130" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="5,5"/>
+
+        <!-- Ray 2: Aimed at F' -> emerges parallel to axis -->
+        <line id="r2-in" x1="200" y1="130" x2="450" y2="180" stroke="#d97706" stroke-width="2.2"/>
+        <line id="r2-in-mid" x1="200" y1="130" x2="325" y2="155" stroke="#d97706" stroke-width="2.2" marker-end="url(#ray-r2)"/>
+        <line id="r2-guide" x1="450" y1="180" x2="600" y2="220" stroke="#d97706" stroke-width="1.3" stroke-dasharray="3,4" opacity="0.7"/>
+        <line id="r2-out" x1="450" y1="180" x2="880" y2="180" stroke="#d97706" stroke-width="2.2"/>
+        <line id="r2-out-mid" x1="450" y1="180" x2="620" y2="180" stroke="#d97706" stroke-width="2.2" marker-end="url(#ray-r2)"/>
+        <line id="r2-virt" x1="150" y1="180" x2="450" y2="180" stroke="#d97706" stroke-width="1.6" stroke-dasharray="5,5"/>
+
+        <!-- Ray 3: Through optical center O -> undeflected -->
+        <line id="r3-in" x1="200" y1="130" x2="450" y2="220" stroke="#7c3aed" stroke-width="2.2"/>
+        <line id="r3-in-mid" x1="200" y1="130" x2="325" y2="175" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#ray-r3)"/>
+        <line id="r3-out" x1="450" y1="220" x2="880" y2="375" stroke="#7c3aed" stroke-width="2.2"/>
+        <line id="r3-out-mid" x1="450" y1="220" x2="620" y2="281" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#ray-r3)"/>
+      </g>
+
+      <!-- Virtual Image Arrow -->
+      <g id="image-group">
+        <line id="img-arrow" x1="360" y1="220" x2="360" y2="180" stroke="#059669" stroke-width="3.2" stroke-dasharray="4,2" marker-end="url(#arrow-img)"/>
+        <text id="img-label" x="360" y="168" font-size="12" font-weight="700" fill="#059669" text-anchor="middle" font-family="sans-serif">Virtual Image</text>
+      </g>
+
+      <!-- Real Object Arrow (Draggable) -->
+      <g id="object-group" style="cursor: ew-resize;">
+        <line id="obj-hit" x1="200" y1="225" x2="200" y2="120" stroke="transparent" stroke-width="24"/>
+        <line id="obj-arrow" x1="200" y1="220" x2="200" y2="130" stroke="#2563eb" stroke-width="3.5" marker-end="url(#arrow-obj)"/>
+        <text id="obj-label" x="200" y="118" font-size="12" font-weight="700" fill="#1d4ed8" text-anchor="middle" font-family="sans-serif">Object</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="controls">
+    <div class="control-group">
+      <div class="control-label">
+        <span>Object Distance (s&#8338;)</span>
+        <span class="val" id="so-val">25.0 cm</span>
+      </div>
+      <input type="range" id="so-slider" min="5" max="42" step="0.5" value="25">
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span>Focal Length (f)</span>
+        <span class="val" id="f-val">-15.0 cm</span>
+      </div>
+      <input type="range" id="f-slider" min="-25" max="-6" step="0.5" value="-15">
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span>Object Height (h&#8338;)</span>
+        <span class="val" id="ho-val">9.0 cm</span>
+      </div>
+      <input type="range" id="ho-slider" min="4" max="13" step="0.5" value="9">
+    </div>
+
+    <div class="btn-group">
+      <button type="button" id="play-btn" class="primary">Play Sweep</button>
+      <button type="button" id="reset-btn">Reset</button>
+    </div>
+  </div>
+
+  <div class="readouts">
+    <div class="readout-card virtual">
+      <div class="readout-title">Image Distance (s&#7522;)</div>
+      <div class="readout-value" id="si-out">-9.38 cm</div>
+    </div>
+    <div class="readout-card virtual">
+      <div class="readout-title">Magnification (m)</div>
+      <div class="readout-value" id="m-out">+0.38&times;</div>
+    </div>
+    <div class="readout-card virtual">
+      <div class="readout-title">Image Height (h&#7522;)</div>
+      <div class="readout-value" id="hi-out">+3.38 cm</div>
+    </div>
+    <div class="readout-card">
+      <div class="readout-title">Image Nature</div>
+      <div class="readout-value" id="nature-out">Virtual, Upright, Diminished</div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item">
+      <span class="swatch" style="background:#dc2626;"></span>
+      <span>Parallel ray &rarr; diverges from F</span>
+    </div>
+    <div class="legend-item">
+      <span class="swatch" style="background:#d97706;"></span>
+      <span>Ray toward F' &rarr; emerges parallel</span>
+    </div>
+    <div class="legend-item">
+      <span class="swatch" style="background:#7c3aed;"></span>
+      <span>Chief ray through O &rarr; undeflected</span>
+    </div>
+    <div class="legend-item" style="color:#475569;">
+      <span class="swatch dashed"></span>
+      <span>Virtual backward ray extensions</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const svg = document.getElementById('optics-svg');
+  const gridLayer = document.getElementById('grid-layer');
+
+  const LENS_X = 450;
+  const AXIS_Y = 220;
+  const PX_PER_CM = 10;
+
+  for (let x = 30; x <= 870; x += 20) {
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x);
+    line.setAttribute('y1', 20);
+    line.setAttribute('x2', x);
+    line.setAttribute('y2', 400);
+    gridLayer.appendChild(line);
+  }
+  for (let y = 20; y <= 400; y += 20) {
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', 30);
+    line.setAttribute('y1', y);
+    line.setAttribute('x2', 870);
+    line.setAttribute('y2', y);
+    gridLayer.appendChild(line);
+  }
+
+  const soSlider = document.getElementById('so-slider');
+  const fSlider = document.getElementById('f-slider');
+  const hoSlider = document.getElementById('ho-slider');
+  const playBtn = document.getElementById('play-btn');
+  const resetBtn = document.getElementById('reset-btn');
+
+  const soVal = document.getElementById('so-val');
+  const fVal = document.getElementById('f-val');
+  const hoVal = document.getElementById('ho-val');
+
+  const siOut = document.getElementById('si-out');
+  const mOut = document.getElementById('m-out');
+  const hiOut = document.getElementById('hi-out');
+
+  const f1Dot = document.getElementById('f1-dot');
+  const f1Label = document.getElementById('f1-label');
+  const f2Dot = document.getElementById('f2-dot');
+  const f2Label = document.getElementById('f2-label');
+
+  const objArrow = document.getElementById('obj-arrow');
+  const objHit = document.getElementById('obj-hit');
+  const objLabel = document.getElementById('obj-label');
+  const objectGroup = document.getElementById('object-group');
+
+  const imgArrow = document.getElementById('img-arrow');
+  const imgLabel = document.getElementById('img-label');
+
+  const r1In = document.getElementById('r1-in');
+  const r1InMid = document.getElementById('r1-in-mid');
+  const r1Out = document.getElementById('r1-out');
+  const r1OutMid = document.getElementById('r1-out-mid');
+  const r1Virt = document.getElementById('r1-virt');
+
+  const r2In = document.getElementById('r2-in');
+  const r2InMid = document.getElementById('r2-in-mid');
+  const r2Guide = document.getElementById('r2-guide');
+  const r2Out = document.getElementById('r2-out');
+  const r2OutMid = document.getElementById('r2-out-mid');
+  const r2Virt = document.getElementById('r2-virt');
+
+  const r3In = document.getElementById('r3-in');
+  const r3InMid = document.getElementById('r3-in-mid');
+  const r3Out = document.getElementById('r3-out');
+  const r3OutMid = document.getElementById('r3-out-mid');
+
+  let isPlaying = false;
+  let currentSo = 25.0;
+  let sweepDir = -1;
+  let sweepTimer = null;
+  let isDragging = false;
+
+  function setLine(el, x1, y1, x2, y2) {
+    el.setAttribute('x1', x1.toFixed(2));
+    el.setAttribute('y1', y1.toFixed(2));
+    el.setAttribute('x2', x2.toFixed(2));
+    el.setAttribute('y2', y2.toFixed(2));
+  }
+
+  function update() {
+    const so = currentSo;
+    const f = parseFloat(fSlider.value);
+    const ho = parseFloat(hoSlider.value);
+
+    const si = (f * so) / (so - f);
+    const m = -si / so;
+    const hi = m * ho;
+
+    soVal.textContent = so.toFixed(1) + ' cm';
+    fVal.textContent = f.toFixed(1) + ' cm';
+    hoVal.textContent = ho.toFixed(1) + ' cm';
+
+    siOut.textContent = si.toFixed(2) + ' cm';
+    mOut.textContent = '+' + m.toFixed(2) + '×';
+    hiOut.textContent = '+' + hi.toFixed(2) + ' cm';
+
+    const absF = Math.abs(f);
+    const f1X = LENS_X - absF * PX_PER_CM;
+    const f2X = LENS_X + absF * PX_PER_CM;
+
+    f1Dot.setAttribute('cx', f1X);
+    f1Label.setAttribute('x', f1X);
+    f2Dot.setAttribute('cx', f2X);
+    f2Label.setAttribute('x', f2X);
+
+    const objX = LENS_X - so * PX_PER_CM;
+    const objTopY = AXIS_Y - ho * PX_PER_CM;
+
+    const imgX = LENS_X + si * PX_PER_CM;
+    const imgTopY = AXIS_Y - hi * PX_PER_CM;
+
+    setLine(objArrow, objX, AXIS_Y, objX, objTopY);
+    setLine(objHit, objX, AXIS_Y + 10, objX, objTopY - 12);
+    objLabel.setAttribute('x', objX);
+    objLabel.setAttribute('y', objTopY - 10);
+
+    setLine(imgArrow, imgX, AXIS_Y, imgX, imgTopY);
+    imgLabel.setAttribute('x', imgX);
+    imgLabel.setAttribute('y', imgTopY - 10);
+
+    // Ray 1: Parallel to optical axis -> diverges as if from F
+    const yHit1 = objTopY;
+    setLine(r1In, objX, objTopY, LENS_X, yHit1);
+    setLine(r1InMid, objX, objTopY, (objX + LENS_X) / 2, yHit1);
+
+    const slope1 = (yHit1 - AXIS_Y) / (LENS_X - f1X);
+    const xRightEdge = 890;
+    const yRight1 = yHit1 + slope1 * (xRightEdge - LENS_X);
+    setLine(r1Out, LENS_X, yHit1, xRightEdge, yRight1);
+    const xMid1 = LENS_X + 160;
+    setLine(r1OutMid, LENS_X, yHit1, xMid1, yHit1 + slope1 * 160);
+    setLine(r1Virt, f1X, AXIS_Y, LENS_X, yHit1);
+
+    // Ray 2: Aimed at F' -> emerges parallel to optical axis
+    const slope2 = (AXIS_Y - objTopY) / (f2X - objX);
+    const yHit2 = objTopY + slope2 * (LENS_X - objX);
+    setLine(r2In, objX, objTopY, LENS_X, yHit2);
+    setLine(r2InMid, objX, objTopY, (objX + LENS_X) / 2, (objTopY + yHit2) / 2);
+    setLine(r2Guide, LENS_X, yHit2, f2X, AXIS_Y);
+
+    setLine(r2Out, LENS_X, yHit2, xRightEdge, yHit2);
+    setLine(r2OutMid, LENS_X, yHit2, LENS_X + 160, yHit2);
+    setLine(r2Virt, imgX, yHit2, LENS_X, yHit2);
+
+    // Ray 3: Chief ray through optical center O
+    const slope3 = (AXIS_Y - objTopY) / (LENS_X - objX);
+    const yRight3 = AXIS_Y + slope3 * (xRightEdge - LENS_X);
+    setLine(r3In, objX, objTopY, LENS_X, AXIS_Y);
+    setLine(r3InMid, objX, objTopY, (objX + LENS_X) / 2, (objTopY + AXIS_Y) / 2);
+    setLine(r3Out, LENS_X, AXIS_Y, xRightEdge, yRight3);
+    setLine(r3OutMid, LENS_X, AXIS_Y, LENS_X + 160, AXIS_Y + slope3 * 160);
+  }
+
+  function stopSweep() {
+    isPlaying = false;
+    playBtn.textContent = 'Play Sweep';
+    if (sweepTimer !== null) {
+      clearInterval(sweepTimer);
+      sweepTimer = null;
+    }
+  }
+
+  function startSweep() {
+    stopSweep();
+    isPlaying = true;
+    playBtn.textContent = 'Pause';
+    const min = parseFloat(soSlider.min);
+    const max = parseFloat(soSlider.max);
+
+    sweepTimer = setInterval(() => {
+      currentSo += sweepDir * 0.2;
+      if (currentSo <= min) {
+        currentSo = min;
+        sweepDir = 1;
+      } else if (currentSo >= max) {
+        currentSo = max;
+        sweepDir = -1;
+      }
+      soSlider.value = currentSo.toFixed(1);
+      update();
+    }, 25);
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (isPlaying) {
+      stopSweep();
+    } else {
+      startSweep();
+    }
+  });
+
+  resetBtn.addEventListener('click', () => {
+    stopSweep();
+    currentSo = 25.0;
+    sweepDir = -1;
+    soSlider.value = 25;
+    fSlider.value = -15;
+    hoSlider.value = 9;
+    update();
+  });
+
+  soSlider.addEventListener('input', () => {
+    stopSweep();
+    currentSo = parseFloat(soSlider.value);
+    update();
+  });
+  fSlider.addEventListener('input', update);
+  hoSlider.addEventListener('input', update);
+
+  function clientToSvgX(clientX) {
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = 0;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return 200;
+    return pt.matrixTransform(ctm.inverse()).x;
+  }
+
+  objectGroup.addEventListener('pointerdown', (e) => {
+    isDragging = true;
+    stopSweep();
+    objectGroup.setPointerCapture(e.pointerId);
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const svgX = clientToSvgX(e.clientX);
+    let newSo = (LENS_X - svgX) / PX_PER_CM;
+    const min = parseFloat(soSlider.min);
+    const max = parseFloat(soSlider.max);
+    newSo = Math.max(min, Math.min(max, newSo));
+    currentSo = Math.round(newSo * 2) / 2;
+    soSlider.value = currentSo.toFixed(1);
+    update();
+  });
+
+  window.addEventListener('pointerup', () => {
+    isDragging = false;
+  });
+
+  update();
+})();
+</script>
+</body>
+</html>
